@@ -34,7 +34,7 @@ export const seedGames: Game[] = [
     authRequired: true,
     minPlayers: 2,
     maxPlayers: 2,
-    status: 'beta',
+    status: 'live',
     playCount: 0,
   },
   {
