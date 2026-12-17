@@ -383,7 +383,9 @@ export default function GameRoomPage() {
                   {winnerInfo ? (
                     <p className="text-gray-300">
                       Winner: <span className="text-white font-bold">{winnerInfo.name}</span>
-                      <span className="text-gray-500 text-sm ml-2">({winnerInfo.symbol})</span>
+                      {game.id === 'online-tic-tac-toe' && (
+                        <span className="text-gray-500 text-sm ml-2">({winnerInfo.symbol})</span>
+                      )}
                     </p>
                   ) : (
                     <p className="text-gray-300">It&apos;s a Draw!</p>
