@@ -70,7 +70,7 @@ export const seedGames: Game[] = [
     authRequired: true,
     minPlayers: 2,
     maxPlayers: 4,
-    status: 'beta',
+    status: 'live',
     playCount: 0,
   },
   {

@@ -220,7 +220,7 @@ export default function GameLobbyPage() {
                   <span>Starting...</span>
                 </>
               ) : (
-                <span>Play</span>
+                <span>{game.id === 'typing-race' ? 'Practice Solo' : 'Play'}</span>
               )}
             </button>
           </div>

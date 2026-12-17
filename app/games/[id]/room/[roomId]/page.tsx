@@ -7,7 +7,7 @@ import { Game, GameRoom } from '@/types';
 import Link from 'next/link';
 import { useAuth } from '@/components/auth/AuthProvider';
 import AuthGate from '@/components/auth/AuthGate';
-import { getRoom, subscribeToRoom, leaveRoom } from '@/lib/firebase/firestore';
+import { getRoom, subscribeToRoom, leaveRoom, updateRoom } from '@/lib/firebase/firestore';
 import { useToast } from '@/components/ToastProvider';
 import OnlineTicTacToeGame from '@/components/online-games/OnlineTicTacToeGame';
 import OnlineQuizBattleGame from '@/components/online-games/OnlineQuizBattleGame';
@@ -28,6 +28,7 @@ export default function GameRoomPage() {
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
 
   useEffect(() => {
     if (params.id && typeof params.id === 'string') {
@@ -164,12 +165,29 @@ export default function GameRoomPage() {
 
   const currentPlayer = room.players.find(p => p.uid === user?.uid);
   const isHost = room.hostId === user?.uid;
+  // Typing Race played alone is solo practice: no computer opponent, no winner
+  const isPractice = !!room.hasComputer && game.id === 'typing-race';
+
+  // Host can start before the room is full (e.g. a Typing Race with 2-3 of 4 players)
+  const handleStartGame = async () => {
+    if (!isHost || room.status !== 'waiting' || room.players.length < game.minPlayers) return;
+    setIsStarting(true);
+    try {
+      await updateRoom(room.id, { status: 'playing', gameState: {}, winner: null });
+    } catch (err: any) {
+      setError(err.message || 'Failed to start the game');
+    } finally {
+      setIsStarting(false);
+    }
+  };
 
   // Get winner player info
   const getWinnerInfo = () => {
     if (!room.winner) return null;
-    const winnerIndex = room.winner === 'X' ? 0 : 1;
-    const winnerPlayer = room.players[winnerIndex];
+    // Two-player games store 'X' (players[0]) or 'O' (players[1]); races with more players store the winner's uid.
+    const byUid = room.players.find(p => p.uid === room.winner);
+    const winnerIndex = room.winner === 'X' ? 0 : room.winner === 'O' ? 1 : -1;
+    const winnerPlayer = byUid ?? room.players[winnerIndex];
     if (winnerPlayer) {
       return {
         name: winnerPlayer.name || winnerPlayer.email?.split('@')[0] || room.winner,
@@ -182,6 +200,7 @@ export default function GameRoomPage() {
   const winnerInfo = getWinnerInfo();
   // Check if current user is the winner
   const isUserWinner = winnerInfo && room.winner && (
+    room.winner === user?.uid ||
     (room.winner === 'X' && room.players[0]?.uid === user?.uid) ||
     (room.winner === 'O' && room.players[1]?.uid === user?.uid)
   );
@@ -212,7 +231,7 @@ export default function GameRoomPage() {
     <AuthGate>
       {/* Celebration Animation */}
       <CelebrationAnimation 
-        show={showCelebration} 
+        show={showCelebration && !isPractice} 
         isWinner={!!isUserWinner}
         isDraw={isDraw}
         onComplete={() => setShowCelebration(false)}
@@ -329,10 +348,14 @@ export default function GameRoomPage() {
             <div className="bg-gray-900 border border-gray-800 rounded-lg p-4 sm:p-6 mb-6">
               <div className="flex items-center justify-between mb-4">
                 <h1 className="text-xl sm:text-2xl font-bold text-white">{game.title}</h1>
-                <div className="flex items-center gap-2">
-                  <span className="text-gray-400 text-xs sm:text-sm">vs</span>
-                  <span className="text-white font-semibold text-sm sm:text-base">🤖 Computer</span>
-                </div>
+                {isPractice ? (
+                  <span className="text-white font-semibold text-sm sm:text-base">✍️ Solo practice</span>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span className="text-gray-400 text-xs sm:text-sm">vs</span>
+                    <span className="text-white font-semibold text-sm sm:text-base">🤖 Computer</span>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -372,12 +395,32 @@ export default function GameRoomPage() {
                 </div>
                 <p className="text-gray-400 text-xs sm:text-sm">with friends to join</p>
               </div>
+              {room.players.length >= game.minPlayers && room.players.length < room.maxPlayers && (
+                <div className="mt-4">
+                  {isHost ? (
+                    <>
+                      <button
+                        onClick={handleStartGame}
+                        disabled={isStarting}
+                        className="px-5 py-2 bg-gaming-purple hover:bg-gaming-purple/90 text-white font-bold rounded-lg transition-colors disabled:opacity-50 text-sm sm:text-base"
+                      >
+                        {isStarting ? 'Starting...' : `Start now with ${room.players.length} players`}
+                      </button>
+                      <p className="text-gray-500 text-xs mt-2">
+                        Or wait for up to {room.maxPlayers} players. Nobody can join once it starts.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-gray-400 text-xs sm:text-sm">Waiting for the host to start...</p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
           {(room.status === 'playing' || room.status === 'finished') && (
             <div className="bg-gray-900 border border-gray-800 rounded-lg p-6">
-              {room.status === 'finished' && (
+              {room.status === 'finished' && !isPractice && (
                 <div className="mb-6 text-center">
                   <h2 className="text-2xl font-bold text-white mb-2">Game Finished</h2>
                   {winnerInfo ? (

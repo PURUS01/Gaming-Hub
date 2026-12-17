@@ -82,7 +82,8 @@ export const createRoom = async (roomId: string, gameId: string, hostId: string,
   }
   
   // If computer is added, start game immediately and initialize game state
-  const initialStatus = withComputer && playersArray.length >= maxPlayers ? 'playing' : 'waiting';
+  // Computer games are always one human vs the computer, even when the game allows more players
+  const initialStatus = withComputer && playersArray.length >= 2 ? 'playing' : 'waiting';
   
   // Initialize game state for Tic Tac Toe if playing with computer
   let initialGameState = gameState || {};
@@ -322,11 +323,16 @@ export const joinRoom = async (roomId: string, playerId: string, playerName: str
   if (roomData.players.length >= roomData.maxPlayers) {
     throw new Error('Room is full');
   }
-  
+
   if (roomData.players.some(p => p.uid === playerId)) {
     throw new Error('You are already in this room');
   }
-  
+
+  // The host can start some games before the room is full; nobody joins mid-game.
+  if (roomData.status !== 'waiting') {
+    throw new Error('This game has already started');
+  }
+
   const newPlayers = [
     ...roomData.players,
     {
